@@ -9,6 +9,8 @@ SSH_USER="$USER"
 PARALLEL_COPY=false
 CONFIG_FILE=""
 CONFIG_FILE_SET=false
+INCLUDE_PATTERNS=()
+EXCLUDE_PATTERNS=()
 
 # Help function
 usage() {
@@ -19,6 +21,9 @@ usage() {
     echo "      --copy-parallel         : Copy to all hosts in parallel instead of serially."
     echo "  -u, --user <user>           : Username for ssh commands (default: \$USER)"
     echo "  --config <file>             : Path to .env configuration file (default: .env in script directory)"
+    echo "  -I, --include <pattern>     : Include only matching files; can be repeated (passed to hf download)"
+    echo "  -X, --exclude <pattern>     : Exclude matching files; can be repeated (passed to hf download)"
+    echo "                                Example: -I *.json -I *.safetensors -X original/*"
     echo "  -h, --help                  : Show this help message"
     exit 1
 }
@@ -72,6 +77,8 @@ while [[ "$#" -gt 0 ]]; do
         --copy-parallel) PARALLEL_COPY=true ;;
         -u|--user) SSH_USER="$2"; shift ;;
         --config) CONFIG_FILE="$2"; CONFIG_FILE_SET=true; shift ;;
+        -I|--include) INCLUDE_PATTERNS+=("$2"); shift ;;
+        -X|--exclude) EXCLUDE_PATTERNS+=("$2"); shift ;;
         -h|--help) usage ;;
         *)
             # If positional argument is provided
@@ -144,8 +151,21 @@ START_TIME=$(date +%s)
 
 # Download model
 echo "Downloading model '$MODEL_NAME' using uvx..."
+DOWNLOAD_CMD=(uvx hf download "$MODEL_NAME")
+for pattern in "${INCLUDE_PATTERNS[@]}"; do
+    DOWNLOAD_CMD+=(--include "$pattern")
+done
+for pattern in "${EXCLUDE_PATTERNS[@]}"; do
+    DOWNLOAD_CMD+=(--exclude "$pattern")
+done
+if [ "${#INCLUDE_PATTERNS[@]}" -gt 0 ]; then
+    echo "Include patterns: ${INCLUDE_PATTERNS[*]}"
+fi
+if [ "${#EXCLUDE_PATTERNS[@]}" -gt 0 ]; then
+    echo "Exclude patterns: ${EXCLUDE_PATTERNS[*]}"
+fi
 DOWNLOAD_START=$(date +%s)
-if uvx hf download "$MODEL_NAME"; then
+if "${DOWNLOAD_CMD[@]}"; then
     DOWNLOAD_END=$(date +%s)
     DOWNLOAD_TIME=$((DOWNLOAD_END - DOWNLOAD_START))
     printf "Download completed in %02d:%02d:%02d\n" $((DOWNLOAD_TIME/3600)) $((DOWNLOAD_TIME%3600/60)) $((DOWNLOAD_TIME%60))
